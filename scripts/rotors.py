@@ -15,7 +15,14 @@ from statistics import median
 from time import perf_counter_ns
 
 INPUTS = Path(__file__).with_name("rotor_inputs.csv")
-ETHANES = {"A": 2, "W": 26, "X": 80}
+# The two factors are the predicted endpoint stabilizer order and bond count.
+CONTROLS = {
+    "A": (9, 3), "W": (3**26, 3), "X": (3**80, 3),
+    "Y1": (3**14, 3), "Y2": (3**12, 1), "Y3": (3**41, 3),
+    "Y4": (3**53, 3), "Y5": (3**8, 1), "Y6": (3**17, 1),
+    "Z1": (4, 2), "Z2": (2*3**4, 6), "Z3": (1, 1), "Z4": (1, 1), "Z5": (1, 1),
+}
+PRUNED_ONLY = {key for key, (order, _) in CONTROLS.items() if order > 3**8}
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
 
 
@@ -34,11 +41,11 @@ def check_timings(row, *, pruned_only):
 
 def summary(rows):
     controls = [r for r in rows if r["group"] == "control"]
-    # Also accept archived reports with the earlier A, N, O, P controls.
-    assert [r["model"] for r in controls] in (list(ETHANES), list("AANNOOPP"))
+    # Accept earlier control series when reading archived reports.
+    assert [r["model"] for r in controls] in (list(CONTROLS), list("AWX"), list("AANNOOPP"))
     assert len(rows) == 35 + len(controls)
     for row in rows:
-        check_timings(row, pruned_only=row["model"] in ("W", "X", "O", "P"))
+        check_timings(row, pruned_only=row["model"] in PRUNED_ONLY | {"O", "P"})
 
     for kind, count in (("bond", 15), ("external", 19)):
         cases = [r for r in rows if r["group"] == "SI" and r["api"] == kind + "_symmetry_number"]
@@ -49,9 +56,12 @@ def summary(rows):
         ratios = [float(r["speedup"]) for r in cases]
         print(f"{kind}: {count} cases ({ts} TS), pruning faster in {sum(s > 1 for s in ratios)}")
         print(f"  sums {e:.4f} / {p:.4f} ms = {e/p:.4f}, median ratio {median(ratios):.4f}")
-    print("Controls: model, calculation, answer, exhaustive ms, pruned ms")
+    print("Controls: model, calculation, stabilizer order, answer, exhaustive ms, pruned ms")
     for r in controls:
-        print(r["model"], r["api"], r["answer"], r.get("exhaustive_ms") or "—", r["pruned_ms"])
+        if len(controls) == len(CONTROLS):
+            assert (int(r["stabilizer"]), int(r["answer"])) == CONTROLS[r["model"]]
+        print(r["model"], r["api"], r.get("stabilizer", "—"), r["answer"],
+              r.get("exhaustive_ms") or "—", r["pruned_ms"])
 
 
 def molecule(row):
@@ -61,6 +71,12 @@ def molecule(row):
     from stereomolgraph.stereodescriptors import AtropBond
 
     name, smiles = row["name"], row["smiles"]
+    if not smiles:
+        from cages import fullerene_pair
+
+        graph, bond = fullerene_pair(name)
+        assert row["bond"] == "-".join(map(str, bond))
+        return graph
     if name == "p-cresol":
         mol = Chem.MolFromSmiles(smiles, sanitize=False)
         mol.UpdatePropertyCache(strict=True)
@@ -83,7 +99,7 @@ def molecule(row):
 def measure(row, graph, function):
     row["atoms"] = len(graph)
     args = ()
-    large = row["model"] in ("W", "X")
+    large = row["model"] in PRUNED_ONLY
     if row["bond"]:
         bond = tuple(map(int, row["bond"].split("-")))
         assert frozenset(bond) in graph.bonds
@@ -129,21 +145,18 @@ def repeat(rows, output):
         if name not in graphs:
             graphs[name] = molecule(row)
         measure(row, graphs[name], getattr(symmetry, row["api"]))
-    summary(rows)
-    # In each substituted ethane, atoms 0 and 1 form the central bond.
-    # Check its endpoint stabilizer separately, outside the timed calls.
+    # Check each bond independently with distinct endpoint labels, outside the timer.
     for row in rows:
         if row["group"] != "control":
             continue
         graph = graphs[row["name"]]
-        n = ETHANES[row["model"]]
-        assert len(graph) == 3*n + 2 and len(graph.stereo) == n
-        assert row["bond"] == "0-1" and row["answer"] == 3
         labels = list(graph.atom_types)
-        labels[0], labels[1] = -1, -2
-        order = symmetry.symmetry_number(graph, atom_labels=labels, prune_automorphisms=True)
-        assert order == 3**n
-        print(row["model"], "endpoint stabilizer order", order)
+        atoms = list(graph.atoms)
+        for label, atom in enumerate(map(int, row["bond"].split("-")), 1):
+            labels[atoms.index(atom)] = -label
+        row["stabilizer"] = symmetry.symmetry_number(graph, atom_labels=labels,
+                                                    prune_automorphisms=True)
+    summary(rows)
     # Six methyl groups and two independent permutations of three branches.
     orders = [symmetry.symmetry_number(graphs["bond-01"], **kw) for kw in MODES.values()]
     assert all(n == 3**6 * 3**2 for n in orders)
@@ -156,7 +169,7 @@ def repeat(rows, output):
         print(smiles, "molecular", orders[0], "external (exhaustive, pruned)", *values)
         assert values[0] == values[1]
     with output.open("x", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=rows[0])
+        writer = csv.DictWriter(file, fieldnames=[*rows[0], "stabilizer"])
         writer.writeheader()
         writer.writerows(rows)
 

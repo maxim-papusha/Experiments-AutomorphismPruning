@@ -37,3 +37,14 @@ SI,,ts-09-Br-FIH,,external_symmetry_number,
 control,A,ethane,CC,bond_symmetry_number,0-1
 control,W,C26H54,C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1
 control,X,C80H162,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1
+control,Y1,three-tBu-one-side,C(C(C(C)(C)C)(C(C)(C)C)(C(C)(C)C)),bond_symmetry_number,0-1
+control,Y2,three-tBu-split,C(C(C(C)(C)C)(C(C)(C)C))(C(C)(C)C),bond_symmetry_number,0-1
+control,Y3,three-CtBu3-one-side,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)),bond_symmetry_number,0-1
+control,Y4,mixed-triples,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C))(C(C)(C)C)(C(C)(C)C)(C(C)(C)C),bond_symmetry_number,0-1
+control,Y5,bis-tBu,C(C(C(C)(C)C))(C(C)(C)C),bond_symmetry_number,0-1
+control,Y6,tBu-and-CtBu3,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C))(C(C)(C)C),bond_symmetry_number,0-1
+control,Z1,biphenyl,c1(-c2ccccc2)ccccc1,bond_symmetry_number,0-1
+control,Z2,tert-butylbenzene,C(c1ccccc1)(C)(C)C,bond_symmetry_number,0-1
+control,Z3,fulleride,,bond_symmetry_number,0-60
+control,Z4,hydrofullerene,,bond_symmetry_number,0-60
+control,Z5,fullerenyl-ethane,,bond_symmetry_number,120-121
