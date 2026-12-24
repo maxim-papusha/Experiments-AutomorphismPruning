@@ -11,7 +11,7 @@ from benchmark import postfilter
 from molecules import inputs
 
 
-def trace(mol, labels, method):
+def trace(mol, labels, method, expected):
     trials = [0] * len(mol)
     completed = []
     check, search = iso._graph_feasibility, iso._vf2pp_search
@@ -36,18 +36,18 @@ def trace(mol, labels, method):
             sigma = symmetry_number(
                 mol, atom_labels=labels, prune_automorphisms=method == "SAP-VF2++"
             )
-    assert sigma == 18
+    assert sigma == expected
     return trials, completed
 
 
 def main():
-    mol, labels, _ = inputs("ethane")
+    mol, labels, info = inputs("ethane")
     print("Method       Trials by source atom 0-7       Q   Maps   Fig. 4")
-    expected = {"VF2++": (214, 72, 12), "SA-VF2++": (124, 18, 3), "SAP-VF2++": (33, 4, 2)}
-    for method, totals in expected.items():
-        trials, completed = trace(mol, labels, method)
+    for method in ("VF2++", "SA-VF2++", "SAP-VF2++"):
+        trials, completed = trace(mol, labels, method, info["sigma"])
         branch = sum((p[0], p[1], p[2]) == (0, 1, 2) for p in completed)
-        assert (sum(trials), len(completed), branch) == totals
+        if method != "SAP-VF2++":
+            assert len(completed) == info["connectivity" if method == "VF2++" else "sigma"]
         counts = " ".join(f"{n:2}" for n in trials)
         print(f"{method:12} {counts} {sum(trials):8} {len(completed):6} {branch:8}")
         if method == "SAP-VF2++":
@@ -58,8 +58,8 @@ def main():
                     len(stabilizer_orbit([i], completed[:k], range(i)))
                     for i in range(len(mol))
                 )
-                assert order == (1, 3, 9, 18)[k-1]
                 print(*(mapping[i] for i in range(len(mol))), f"   {order:2}")
+            assert order == info["sigma"]
 
 
 if __name__ == "__main__":

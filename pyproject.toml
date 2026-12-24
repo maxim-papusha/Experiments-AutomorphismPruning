@@ -24,21 +24,22 @@ no-build-isolation = ["stereomolgraph"]
 default = ["molecular"]
 rotors = ["rotors"]
 
-# Tables 1-4 and Figure 5 used an earlier revision of feature/shared-automorphism-pruning.
+# Tables 1-3, molecular searches in Table 4 and Figure 5 used this earlier revision.
 [tool.pixi.feature.molecular.pypi-dependencies]
 stereomolgraph = { git = "https://github.com/maxim-papusha/StereoMolGraph.git", rev = "de3e46a6c2264e2b4574404b84b3035b5905b6aa" }
 
-# Table 5 and the reference calculations used f3144f7, pinned in pixi.lock.
+# Table 4 external estimates, Table 5 and reference calculations use f3144f7 in pixi.lock.
 [tool.pixi.feature.rotors.pypi-dependencies]
 stereomolgraph = { git = "https://github.com/maxim-papusha/StereoMolGraph.git", branch = "feature/shared-automorphism-pruning" }
 
 [tool.pixi.tasks]
 report = "python scripts/report.py"
-figure = { cmd = "pdflatex -interaction=nonstopmode -halt-on-error -output-directory=results scripts/figure5.tex", depends-on = ["report"] }
+figure = "python scripts/report.py --figure"
 
 [tool.pixi.feature.molecular.tasks]
 check = "python scripts/check.py"
 benchmark = "python scripts/benchmark.py"
 
 [tool.pixi.feature.rotors.tasks]
-rotors = "python scripts/rotors.py --repeat"
+external = "python -B scripts/external.py"
+rotors = "python scripts/rotors.py"

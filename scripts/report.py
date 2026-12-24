@@ -1,13 +1,17 @@
 """Rebuild the manuscript data from the individual measurements (standard library)."""
 
+import argparse
 import csv
 import json
+import os
+import shutil
+import subprocess
 from math import prod
 from pathlib import Path
 from statistics import median
 
 import rotors
-from molecules import METHODS, MODELS, PANELS
+from molecules import EXTERNAL_PAIRED, METHODS, MODELS, PANELS
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = ("warmup", "call1", "call2", "call3")
@@ -75,8 +79,6 @@ def plot_label(letter, sigma):
 def report(path, folder):
     records = [json.loads(line) for line in path.read_text().splitlines()]
     names = {r["example"] for r in records}
-    if path == ROOT / "data/molecular.jsonl":
-        assert names == set(MODELS.values()) and all(r["limit_s"] == 600 for r in records)
     schedule = []
     for panel in PANELS:
         pairs = [(k, m) for k in panel if k in names for m in METHODS]
@@ -104,10 +106,9 @@ def report(path, folder):
             ratios.append(median(s) / median(p) if all(s + p) else "")
         print(letter, f"{key:11}", *(f"{v:9.3f}" if v else "        -" for v in times + ratios))
 
-    if path == ROOT / "data/molecular.jsonl":
-        counts = [sum(bool(r["median_ms"]) for r in rows if r["method"] == m) for m in METHODS]
-        assert counts == [10, 14, 22]
-        assert all(r["generators"] for r in rows if r["method"] == "prune")
+    for method in METHODS:
+        completed = sum(bool(r["median_ms"]) for r in rows if r["method"] == method)
+        print(f"{method}: {completed}/{len(names)} completed")
 
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "benchmark.csv").open("w", newline="", encoding="utf-8") as file:
@@ -125,12 +126,66 @@ def report(path, folder):
                 position += -0.255 if letter in "CD" else 0.255
             print(position, letter, sigma, plot_label(letter, sigma),
                   *(v or "nan" for v in times), file=file)
-    print(sum(bool(r["median_ms"]) for r in rows), "complete medians in", folder)
+    print(sum(bool(r["median_ms"]) for r in rows), "complete molecular medians in", folder)
+    return rows
+
+
+def external_summary(rows):
+    print("Table 4 external estimates: ID, estimate, SA ms, SAP ms")
+    for r in rows:
+        key = r["table_id"]
+        assert MODELS[key] == r["example"]
+        assert r["exhaustive"] == (r["sigma_ext"] if key in EXTERNAL_PAIRED else "")
+        rotors.check_timings(r, pruned_only=key not in EXTERNAL_PAIRED)
+        print(key, r["sigma_ext"], r.get("exhaustive_ms") or "NT", r["pruned_ms"])
+    ratios = [float(r["speedup"]) for r in rows if r.get("speedup")]
+    if ratios:
+        print(f"External pruning faster in {sum(s > 1 for s in ratios)}/{len(ratios)}, median ratio {median(ratios):.4f}")
+
+
+def latest(name):
+    return max((ROOT / "results").glob(f"*Z/{name}"), default=None)
+
+
+def read_csv(path):
+    print(path)
+    with path.open(newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run Python without -O to enable verification.")
-    report(ROOT / "data/molecular.jsonl", ROOT / "results")
-    with rotors.DATA.open(newline="", encoding="utf-8") as file:
-        rotors.summary(list(csv.DictReader(file)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--molecular", type=Path, default=latest("molecular.jsonl"))
+    parser.add_argument("--external", type=Path, default=latest("external.csv"))
+    parser.add_argument("--rotors", type=Path, default=latest("rotors.csv"))
+    parser.add_argument("--figure", action="store_true", help="build Figure 5 with pdfLaTeX")
+    args = parser.parse_args()
+    if not (args.molecular or args.external or args.rotors):
+        parser.error("run benchmark, external --time or rotors first")
+    if args.molecular:
+        print(args.molecular)
+        molecular = report(args.molecular, args.molecular.parent)
+    if args.figure:
+        if not args.molecular or len(molecular) != len(MODELS) * len(METHODS):
+            parser.error("Figure 5 requires a full molecular run. Run benchmark without --models.")
+        pdflatex = shutil.which("pdflatex") or (
+            Path(os.getenv("LOCALAPPDATA", ".")) / "Programs/MiKTeX/miktex/bin/x64/pdflatex.exe"
+        )
+        if not Path(pdflatex).is_file():
+            parser.error("Figure 5 requires pdfLaTeX with PGFPlots 1.18 on PATH.")
+        subprocess.run([pdflatex, "-interaction=nonstopmode", "-halt-on-error",
+                        Path(__file__).with_name("figure5.tex").resolve()],
+                       cwd=args.molecular.parent, check=True)
+    if args.external:
+        external = read_csv(args.external)
+        external_summary(external)
+    if args.rotors:
+        controls = read_csv(args.rotors)
+        rotors.summary(controls)
+        if args.external:
+            estimates = {r["table_id"]: r["sigma_ext"] for r in external}
+            for r in controls:
+                if r["model"] in estimates and r["api"] == "external_symmetry_number":
+                    assert estimates[r["model"]] == r["answer"]

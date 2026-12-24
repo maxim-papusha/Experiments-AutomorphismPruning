@@ -1,33 +1,43 @@
 # Automorphism pruning for efficient symmetry number calculations with StereoMolGraph
 
-This repository reproduces the manuscript benchmarks for VF2++ (stereo check after matching), SA-VF2++ (stereo check during matching) and SAP-VF2++ (SA-VF2++ with automorphism pruning).
+This repository contains the benchmark code and molecular inputs. It compares VF2++ (stereo check after matching), SA-VF2++ (stereo check during matching) and SAP-VF2++ (SA-VF2++ with automorphism pruning). All measurements are generated locally in timestamped folders under `results/`, which Git ignores.
 
-## Reproduce the results
+## Quick check
 
-Run from the repository root with [Pixi](https://pixi.sh/). The original measurements are in [data/](data). Scripts write to `results/`.
-
-| Command | Output |
-| --- | --- |
-| `pixi run --locked report` | Table 4 and Figure 5 data (`benchmark.csv`, `benchmark.dat`), Table 5 and timing summaries |
-| `pixi run --locked check` | Tables 1–3, the ethane search in Figure 4 and checks of atom orders, generators and stereochemistry for all 22 models |
-| `pixi run --locked figure` | `figure5.pdf` from the saved measurements (requires pdfLaTeX with PGFPlots 1.18) |
-
-To inspect the stored data without installing the chemistry packages, run `python scripts/report.py` with Python 3.10 or later.
-
-## Repeat the measurements
+Install [Pixi](https://pixi.sh/) and run these commands from the repository root.
 
 ```sh
-pixi run --locked benchmark --models ABQR
-pixi run --locked benchmark
-pixi run --locked -e rotors rotors
+pixi run --manifest-path pyproject.toml --locked check
+pixi run --manifest-path pyproject.toml --locked benchmark --models A
+pixi run --manifest-path pyproject.toml --locked -e rotors external --models A --time
+pixi run --manifest-path pyproject.toml --locked report
 ```
 
-The first command runs a short subset. The second runs all 22 models and can take several hours. Each run creates a timestamped folder. Wall times depend on the machine. The original runs used Windows 11, an Intel Core i7-13650HX and Python 3.14.6.
+The untimed checks reproduce Tables 1–3 and the ethane trace in Figure 4. They verify the generator bounds and orbit products for all models, and check stereochemistry and chain reversal for Q–V.
 
-**Molecular symmetry.** [A–P and Q–V](scripts/molecules.py) run separately, each in forward and reverse order. Each molecule–method pair starts a fresh process for one warm-up and three timed calls per pass. The limit is 600 s per call. Medians require all six timings. The timer excludes construction, initial C/H labels and generator diagnostics.
+## Full benchmarks
 
-**Bond and external symmetry.** The third command repeats the [rotor calculations](scripts/rotors.py) with a 600 s limit for the full replay. Each method runs once to warm up and five times for timing, including label preparation. Only SAP-VF2++ was timed for O and P. The 15 bond and 19 external reference values come from the [symmetry number study](https://doi.org/10.1021/acs.jpca.6c04361) and its [supporting data](https://doi.org/10.5281/zenodo.21100102).
+```sh
+pixi run --manifest-path pyproject.toml --locked benchmark
+pixi run --manifest-path pyproject.toml --locked -e rotors external
+pixi run --manifest-path pyproject.toml --locked -e rotors external --time
+pixi run --manifest-path pyproject.toml --locked -e rotors rotors
+pixi run --manifest-path pyproject.toml --locked report
+pixi run --manifest-path pyproject.toml --locked figure
+```
 
-## StereoMolGraph versions
+The molecular benchmark can take several hours. The protocol uses a 600 s limit per call. Wall times depend on the machine.
 
-[pyproject.toml](pyproject.toml) and [pixi.lock](pixi.lock) use two revisions of [`feature/shared-automorphism-pruning`](https://github.com/maxim-papusha/StereoMolGraph/tree/feature/shared-automorphism-pruning). The molecular benchmark used [`de3e46a`](https://github.com/maxim-papusha/StereoMolGraph/commit/de3e46a6c2264e2b4574404b84b3035b5905b6aa). The bond and external calculations used [`f3144f7`](https://github.com/maxim-papusha/StereoMolGraph/commit/f3144f7540bee10484ab5ca89dd6b0efe5abe5db).
+- **Molecular symmetry (Table 4).** [A–P and Q–V](scripts/molecules.py) run separately, each in forward and reverse order. Each molecule–method pair starts a fresh process for one warm-up and three timed calls per pass. The timer excludes construction, initial C/H labels and generator diagnostics. Medians require all six timings. The script writes `molecular.jsonl`, `benchmark.csv` and `benchmark.dat`.
+- **External estimates (Table 4).** The untimed run records orientation transfers in `estimates.csv`. The separate `--time` run writes `external.csv`. Exhaustive enumeration stores every mapping, so the protocol pairs the methods only for A–G, J, M, N and Q–T. Other models use pruning alone. Both commands accept `--models` with Table 4 letters.
+- **Bond and reference calculations (Table 5).** The [input list](scripts/rotor_inputs.csv) specifies the structures, calculations and zero-based bond indices. [Transition states](scripts/transition_states.py) and reference structures follow the [symmetry number study](https://doi.org/10.1021/acs.jpca.6c04361) and its [supporting information](https://doi.org/10.5281/zenodo.21100102). The O and P controls use pruning alone. The full replay has a 600 s limit and writes `rotors.csv`.
+
+The bond and external timers include label and descriptor preparation and exclude molecule construction. After one warm-up per method, five calls are timed with alternating order in paired tests. The scripts check agreement and report ratios of the exhaustive and pruned medians.
+
+## Reports and Figure 5
+
+`report` summarizes the latest local run of each available timing benchmark. To select earlier runs, pass file paths with `--molecular`, `--external` or `--rotors`. The molecular CSV and plot data are regenerated alongside the selected JSONL file.
+
+`figure` requires a full molecular run and pdfLaTeX with PGFPlots 1.18. It writes `figure5.pdf` beside the molecular measurements. Use `figure --molecular PATH` if a subset was run more recently.
+
+[pyproject.toml](pyproject.toml) and [pixi.lock](pixi.lock) select StereoMolGraph [de3e46a](https://github.com/maxim-papusha/StereoMolGraph/commit/de3e46a6c2264e2b4574404b84b3035b5905b6aa) for molecular benchmarks and [f3144f7](https://github.com/maxim-papusha/StereoMolGraph/commit/f3144f7540bee10484ab5ca89dd6b0efe5abe5db) for bond and external calculations.

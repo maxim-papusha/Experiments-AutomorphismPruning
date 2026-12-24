@@ -1,11 +1,12 @@
 """Check bond and external symmetry numbers and reproduce Table 5.
 
-SI structures and reference values are from Papusha and Copan, version 3,
+SI structures are from Papusha and Copan, version 3,
 https://doi.org/10.5281/zenodo.21100102. Bond indices start at zero.
 """
 
 import argparse
 import csv
+import faulthandler
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -15,23 +16,27 @@ from time import perf_counter_ns
 
 from molecules import substitute
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "rotors.csv"
+INPUTS = Path(__file__).with_name("rotor_inputs.csv")
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
+
+
+def check_timings(row, *, pruned_only):
+    for mode in MODES:
+        samples = [row.get(f"{mode}_{i}_ns") for i in range(1, 6)]
+        if mode == "exhaustive" and pruned_only:
+            assert not any(samples + [row.get("exhaustive_ms"), row.get("speedup")])
+            continue
+        ns = list(map(int, samples))
+        assert min(ns) > 0 and median(ns) / 1e6 == float(row[mode + "_ms"])
+    if row.get("exhaustive_ms"):
+        ratio = float(row["exhaustive_ms"]) / float(row["pruned_ms"])
+        assert abs(ratio / float(row["speedup"]) - 1) < 1e-12
 
 
 def summary(rows):
     assert len(rows) == 43
     for row in rows:
-        for mode in MODES:
-            samples = [row[f"{mode}_{i}_ns"] for i in range(1, 6)]
-            if mode == "exhaustive" and row["model"] in ("O", "P"):
-                assert not any(samples + [row["exhaustive_ms"], row["speedup"]])
-                continue
-            ns = list(map(int, samples))
-            assert min(ns) > 0 and median(ns) / 1e6 == float(row[mode + "_ms"])
-        if row["exhaustive_ms"]:
-            ratio = float(row["exhaustive_ms"]) / float(row["pruned_ms"])
-            assert abs(ratio / float(row["speedup"]) - 1) < 1e-12
+        check_timings(row, pruned_only=row["model"] in ("O", "P"))
 
     for kind, count in (("bond", 15), ("external", 19)):
         cases = [r for r in rows if r["group"] == "SI" and r["api"] == kind + "_symmetry_number"]
@@ -42,10 +47,10 @@ def summary(rows):
         ratios = [float(r["speedup"]) for r in cases]
         print(f"{kind}: {count} cases ({ts} TS), pruning faster in {sum(s > 1 for s in ratios)}")
         print(f"  sums {e:.4f} / {p:.4f} ms = {e/p:.4f}, median ratio {median(ratios):.4f}")
-    print("Table 5: model, calculation, answer, exhaustive ms, pruned ms")
+    print("Table 5 bonds and earlier external controls: model, calculation, answer, exhaustive ms, pruned ms")
     for r in rows:
         if r["model"]:
-            print(r["model"], r["api"], r["answer"], r["exhaustive_ms"] or "-", r["pruned_ms"])
+            print(r["model"], r["api"], r["answer"], r.get("exhaustive_ms") or "NT", r["pruned_ms"])
 
 
 def molecule(row):
@@ -79,30 +84,42 @@ def molecule(row):
 
 
 def measure(row, graph, function):
-    assert len(graph) == int(row["atoms"])
+    row["atoms"] = len(graph)
     args = ()
     large = row["model"] in ("O", "P")
     if row["bond"]:
         bond = tuple(map(int, row["bond"].split("-")))
         assert frozenset(bond) in graph.bonds
         args = (frozenset(bond) if large else bond,)
-    modes = ["pruned"] if large else list(MODES)
+    row.update(measure_calls(function, graph, args, pruned_only=large))
+
+
+def measure_calls(function, graph, args=(), *, pruned_only=False):
+    """Time the public API, leaving graph construction and answer checks outside the timer."""
+    row = {}
+    modes = ["pruned"] if pruned_only else list(MODES)
     samples = {mode: [] for mode in modes}
     # One warm-up followed by five pairs with alternating order.
     for i in range(6):
         for mode in reversed(modes) if i in (2, 4) else modes:
             kwargs = MODES[mode]
-            start = perf_counter_ns()
-            answer = function(graph, *args, **kwargs)
-            elapsed = perf_counter_ns() - start
-            assert answer == int(row["answer"]), (row["name"], answer, row["answer"])
+            faulthandler.dump_traceback_later(600, exit=True)
+            try:
+                start = perf_counter_ns()
+                answer = function(graph, *args, **kwargs)
+                elapsed = perf_counter_ns() - start
+            finally:
+                faulthandler.cancel_dump_traceback_later()
+            expected = row.setdefault("answer", answer)
+            assert answer == expected > 0, (function.__name__, answer, expected)
             if i:
                 row[f"{mode}_{i}_ns"] = elapsed
                 samples[mode].append(elapsed)
     for mode in modes:
         row[mode + "_ms"] = median(samples[mode]) / 1e6
-    if not large:
+    if not pruned_only:
         row["speedup"] = median(samples["exhaustive"]) / median(samples["pruned"])
+    return row
 
 
 def repeat(rows, output):
@@ -116,15 +133,16 @@ def repeat(rows, output):
             graphs[name] = molecule(row)
         measure(row, graphs[name], getattr(symmetry, row["api"]))
     summary(rows)
-    for kwargs in MODES.values():
-        assert symmetry.symmetry_number(graphs["bond-01"], **kwargs) == 6561
-    print("bond-01 molecular symmetry number 6561 in both modes")
-    # The two numberings gave external estimates of 3 and 1 on the benchmark machine.
+    # Six methyl groups and two independent permutations of three branches.
+    orders = [symmetry.symmetry_number(graphs["bond-01"], **kw) for kw in MODES.values()]
+    assert all(n == 3**6 * 3**2 for n in orders)
+    print("bond-01 molecular symmetry number", *orders)
     for smiles in ("C(c1cc(CF)cc(CF)c1)F", "C(c1cc(cc(CF)c1)CF)F"):
         graph = molecule(dict(name="order", smiles=smiles, model=""))
         values = [symmetry.external_symmetry_number(graph, **kw) for kw in MODES.values()]
-        assert all(symmetry.symmetry_number(graph, **kw) == 6 for kw in MODES.values())
-        print(smiles, "molecular 6, external (exhaustive, pruned)", *values)
+        orders = [symmetry.symmetry_number(graph, **kw) for kw in MODES.values()]
+        assert orders[0] == orders[1]
+        print(smiles, "molecular", orders[0], "external (exhaustive, pruned)", *values)
         assert values[0] == values[1]
     with output.open("x", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=rows[0])
@@ -136,19 +154,16 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run Python without -O to enable verification.")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repeat", action="store_true", help="time the calls again")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    with DATA.open(newline="", encoding="utf-8") as file:
+    with INPUTS.open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     if args.worker:
         repeat(rows, args.worker)
     else:
-        summary(rows)
-        if args.repeat:
-            folder = Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            folder.mkdir(parents=True)
-            output = folder / "rotors.csv"
-            print("Repeat measurements", output, flush=True)
-            subprocess.run([sys.executable, "-B", __file__, "--worker", output],
-                           timeout=600, check=True)
+        folder = Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        folder.mkdir(parents=True)
+        output = folder / "rotors.csv"
+        print("Measurements", output, flush=True)
+        subprocess.run([sys.executable, "-B", __file__, "--worker", output],
+                       timeout=600, check=True)

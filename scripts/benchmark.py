@@ -128,7 +128,7 @@ def main():
         parser.error("--seconds must be positive and finite")
 
     selected = {MODELS[i] for i in args.models}
-    folder = Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    folder = Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder.mkdir(parents=True)
     path = folder / "molecular.jsonl"
     print(path, flush=True)

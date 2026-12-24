@@ -29,8 +29,8 @@
 \usepackage{pgfplotstable}
 \begin{document}
 \begin{tikzpicture}[font=\sffamily\normalsize,text=ink]
-\pgfplotstableread{results/benchmark.dat}\examples
-\def\maxtime{500000}
+\pgfplotstableread{benchmark.dat}\examples
+\def\maxtime{600000}
 \begin{axis}[
  base,width=127mm,height=76mm,ymode=log,log basis y=10,
  xmin=-.52,xmax=19.52,ymin=.1,ymax=\maxtime,

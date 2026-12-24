@@ -1,6 +1,8 @@
 """Build the Table 4 alkanes with the atom numbering used for the timings."""
 
 METHODS = ("post", "stereo", "prune")
+# The exhaustive external calculation retains every molecular mapping.
+EXTERNAL_PAIRED = "ABCDEFGJMNQRST"
 
 # SMILES and backbone multiplicities before and after the stereo test.
 CHAINS = {
