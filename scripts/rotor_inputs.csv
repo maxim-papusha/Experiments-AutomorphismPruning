@@ -35,10 +35,5 @@ SI,,ts-07-Br-HHH,,external_symmetry_number,
 SI,,ts-08-Br-FHH,,external_symmetry_number,
 SI,,ts-09-Br-FIH,,external_symmetry_number,
 control,A,ethane,CC,bond_symmetry_number,0-1
-control,A,ethane,CC,external_symmetry_number,
-control,N,neopentane,CC(C)(C)C,bond_symmetry_number,0-1
-control,N,neopentane,CC(C)(C)C,external_symmetry_number,
-control,O,C17H36,C(C(C)(C)C)(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1
-control,O,C17H36,C(C(C)(C)C)(C(C)(C)C)(C(C)(C)C)C(C)(C)C,external_symmetry_number,
-control,P,C53H108,C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1
-control,P,C53H108,C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C,external_symmetry_number,
+control,W,C26H54,C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1
+control,X,C80H162,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C)C(C(C)(C)C)(C(C)(C)C)C(C)(C)C,bond_symmetry_number,0-1

@@ -14,9 +14,8 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter_ns
 
-from molecules import substitute
-
 INPUTS = Path(__file__).with_name("rotor_inputs.csv")
+ETHANES = {"A": 2, "W": 26, "X": 80}
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
 
 
@@ -34,9 +33,12 @@ def check_timings(row, *, pruned_only):
 
 
 def summary(rows):
-    assert len(rows) == 43
+    controls = [r for r in rows if r["group"] == "control"]
+    # Also accept archived reports with the earlier A, N, O, P controls.
+    assert [r["model"] for r in controls] in (list(ETHANES), list("AANNOOPP"))
+    assert len(rows) == 35 + len(controls)
     for row in rows:
-        check_timings(row, pruned_only=row["model"] in ("O", "P"))
+        check_timings(row, pruned_only=row["model"] in ("W", "X", "O", "P"))
 
     for kind, count in (("bond", 15), ("external", 19)):
         cases = [r for r in rows if r["group"] == "SI" and r["api"] == kind + "_symmetry_number"]
@@ -47,10 +49,9 @@ def summary(rows):
         ratios = [float(r["speedup"]) for r in cases]
         print(f"{kind}: {count} cases ({ts} TS), pruning faster in {sum(s > 1 for s in ratios)}")
         print(f"  sums {e:.4f} / {p:.4f} ms = {e/p:.4f}, median ratio {median(ratios):.4f}")
-    print("Table 5 bonds and earlier external controls: model, calculation, answer, exhaustive ms, pruned ms")
-    for r in rows:
-        if r["model"]:
-            print(r["model"], r["api"], r["answer"], r.get("exhaustive_ms") or "NT", r["pruned_ms"])
+    print("Controls: model, calculation, answer, exhaustive ms, pruned ms")
+    for r in controls:
+        print(r["model"], r["api"], r["answer"], r.get("exhaustive_ms") or "—", r["pruned_ms"])
 
 
 def molecule(row):
@@ -60,11 +61,7 @@ def molecule(row):
     from stereomolgraph.stereodescriptors import AtropBond
 
     name, smiles = row["name"], row["smiles"]
-    if row["model"] in ("O", "P"):
-        # Preserve the numbering of the central bond (0, 1) through each substitution.
-        mol = substitute(2 if row["model"] == "O" else 3)
-        assert Chem.MolToSmiles(Chem.RemoveHs(mol), canonical=False) == smiles
-    elif name == "p-cresol":
+    if name == "p-cresol":
         mol = Chem.MolFromSmiles(smiles, sanitize=False)
         mol.UpdatePropertyCache(strict=True)
         mol = Chem.AddHs(mol)
@@ -86,11 +83,11 @@ def molecule(row):
 def measure(row, graph, function):
     row["atoms"] = len(graph)
     args = ()
-    large = row["model"] in ("O", "P")
+    large = row["model"] in ("W", "X")
     if row["bond"]:
         bond = tuple(map(int, row["bond"].split("-")))
         assert frozenset(bond) in graph.bonds
-        args = (frozenset(bond) if large else bond,)
+        args = (bond,)
     row.update(measure_calls(function, graph, args, pruned_only=large))
 
 
@@ -133,6 +130,20 @@ def repeat(rows, output):
             graphs[name] = molecule(row)
         measure(row, graphs[name], getattr(symmetry, row["api"]))
     summary(rows)
+    # In each substituted ethane, atoms 0 and 1 form the central bond.
+    # Check its endpoint stabilizer separately, outside the timed calls.
+    for row in rows:
+        if row["group"] != "control":
+            continue
+        graph = graphs[row["name"]]
+        n = ETHANES[row["model"]]
+        assert len(graph) == 3*n + 2 and len(graph.stereo) == n
+        assert row["bond"] == "0-1" and row["answer"] == 3
+        labels = list(graph.atom_types)
+        labels[0], labels[1] = -1, -2
+        order = symmetry.symmetry_number(graph, atom_labels=labels, prune_automorphisms=True)
+        assert order == 3**n
+        print(row["model"], "endpoint stabilizer order", order)
     # Six methyl groups and two independent permutations of three branches.
     orders = [symmetry.symmetry_number(graphs["bond-01"], **kw) for kw in MODES.values()]
     assert all(n == 3**6 * 3**2 for n in orders)
