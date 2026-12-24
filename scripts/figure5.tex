@@ -1,0 +1,69 @@
+% Equal spacing for the observed group orders. Only the time axis is logarithmic.
+\documentclass[tikz,border=2pt]{standalone}
+% Shared print styles. Symbol and line type remain distinct in grayscale.
+\usepackage{lmodern}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\definecolor{ink}{HTML}{192F42}
+\definecolor{post}{HTML}{AE4118}
+\definecolor{stereo}{HTML}{205787}
+\definecolor{prune}{HTML}{006D5C}
+\pgfplotsset{
+  postcurve/.style={color=post,mark=triangle*,mark size=2.65pt,line width=.85pt,
+    mark options={solid,fill=post,draw=post,line width=.55pt}},
+  stereocurve/.style={color=stereo,mark=square,mark size=2.05pt,densely dashed,line width=.9pt,
+    mark options={solid,draw=stereo,fill=white,line width=.85pt}},
+  prunecurve/.style={color=prune,mark=*,mark size=2.0pt,densely dotted,line width=1.1pt,
+    mark options={solid,fill=prune,line width=.45pt}},
+  base/.style={scale only axis,axis lines*=left,axis line style={ink,thin},
+    major tick length=2pt,tick align=outside,tick style={ink},minor tick num=0,
+    major grid style={ink!16,line width=.35pt},tick label style={font=\sffamily\footnotesize},
+    title style={font=\sffamily\small\bfseries,at={(axis description cs:0,1.055)},
+                anchor=south west,inner sep=0pt},
+    ylabel style={font=\sffamily\small},xlabel style={font=\sffamily\small},
+    unbounded coords=jump,filter discard warning=false,
+    legend style={draw=none,font=\sffamily\footnotesize,legend columns=3,
+        /tikz/every even column/.append style={column sep=6pt}}},
+}
+\newcommand{\methodkey}{\legend{VF2++,SA-VF2++,SAP-VF2++}}
+\usepackage{pgfplotstable}
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\normalsize,text=ink]
+\pgfplotstableread{results/benchmark.dat}\examples
+\def\maxtime{500000}
+\begin{axis}[
+ base,width=127mm,height=76mm,ymode=log,log basis y=10,
+ xmin=-.52,xmax=19.52,ymin=.1,ymax=\maxtime,
+ xtick={0,...,19},xticklabels=\empty,
+ ytick={.1,1,10,100,1000,10000,100000},yticklabels={0.1,1,10,100,1000,{10\,000},{100\,000}},
+ ymajorgrids,xmajorgrids,x grid style={ink!9},clip=false,
+ tick label style={font=\sffamily\small},
+ ylabel={Median search time (ms)},ylabel style={font=\sffamily\normalsize},
+ xlabel={Symmetry number $\sigma$},xlabel style={font=\sffamily\normalsize,at={(.5,-.217)},anchor=north},
+ legend style={font=\sffamily\small,at={(.5,-.302)},anchor=north}]
+% Structure identifiers correspond to Table 4.
+\node[anchor=east,font=\sffamily\normalsize] at ([yshift=4mm]rel axis cs:0,1) {Table 4};
+\pgfplotsextra{
+\foreach \rownum in {0,...,21}{
+  \pgfplotstablegetelem{\rownum}{position}\of\examples
+  \edef\pos{\pgfplotsretval}
+  \pgfplotstablegetelem{\rownum}{id}\of\examples
+  \node[font=\sffamily\bfseries\normalsize,inner sep=0pt]
+    at ([yshift=4mm]axis cs:\pos,\maxtime) {\pgfplotsretval};
+  % Print the shared tick labels for C/Q and D/E only once.
+  \pgfmathtruncatemacro{\tickpos}{round(\pos)}
+  \ifdim\pos pt>\tickpos pt\else
+    \pgfplotstablegetelem{\rownum}{label}\of\examples
+    \node[anchor=east,rotate=53,inner sep=0pt,font=\normalsize]
+      at ([yshift=-2.2mm]axis cs:\tickpos,.1) {\pgfplotsretval};
+  \fi
+}
+}
+% Separate the unpruned times for methane without changing their heights.
+\addplot[postcurve,only marks] table[x expr={\thisrow{position}-.18*(\thisrow{position}==0)},y=post] {\examples};
+\addplot[stereocurve,only marks] table[x expr={\thisrow{position}+.18*(\thisrow{position}==0)},y=stereo] {\examples};
+\addplot[prunecurve,only marks] table[x=position,y=prune] {\examples};
+\methodkey
+\end{axis}
+\end{tikzpicture}
+\end{document}

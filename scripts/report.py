@@ -1,0 +1,136 @@
+"""Rebuild the manuscript data from the individual measurements (standard library)."""
+
+import csv
+import json
+from math import prod
+from pathlib import Path
+from statistics import median
+
+import rotors
+from molecules import METHODS, MODELS, PANELS
+
+ROOT = Path(__file__).resolve().parents[1]
+JOBS = ("warmup", "call1", "call2", "call3")
+ARTICLE = dict(
+    article="Automorphism pruning for efficient symmetry number calculations with StereoMolGraph",
+    journal="Journal of Mathematical Chemistry",
+    author=("Maxim Papusha [1,2], Andreas V. Copan [1,2], "
+            "Brandon Rotavera [1,2] (corresponding author)"),
+    affiliation=("[1] College of Engineering, University of Georgia, Athens, Georgia 30602, USA | "
+                 "[2] Department of Chemistry, University of Georgia, Athens, Georgia 30602, USA"),
+    corresponding_email="rotavera@uga.edu",
+)
+
+
+def summarize(letter, pair):
+    first, second = pair
+    fields = ("example", "carbons", "hydrogens", "smiles", "connectivity", "sigma", "method", "limit_s")
+    row = {"table_id": letter, **{k: first[k] for k in fields}}
+    assert all(row[k] == second[k] for k in fields)
+    method, sigma = row["method"], row["sigma"]
+    expected = [sigma, row["connectivity"]] if method == "post" else sigma
+    schedule = JOBS + (("diagnostic",) if method == "prune" else ())
+    times, diagnostics = [], []
+    for record in pair:
+        samples = record["samples"]
+        stop = record.get("stopped_at", "")
+        assert record["status"] == ("timeout" if stop else "complete")
+        assert tuple(samples) == (schedule[:schedule.index(stop)] if stop else schedule)
+        prefix = f'run{record["run"]}_'
+        row[prefix + "status"] = record["status"]
+        row[prefix + "stopped_at"] = stop
+        for job in JOBS:
+            sample = samples.get(job)
+            row[prefix + job + "_ns"] = sample["search_ns"] if sample else ""
+            if sample:
+                assert sample["answer"] == expected and sample["search_ns"] > 0
+                if job != "warmup":
+                    times.append(sample["search_ns"])
+        if "diagnostic" in samples:
+            diagnostics.append(samples["diagnostic"])
+    # A missing call never counts as a zero or as a measurement at the limit.
+    row["returned_sigma"] = sigma if len(times) == 6 else ""
+    row["median_ms"] = median(times) / 1e6 if len(times) == 6 else ""
+    row.update(generators="", orbit_factors="", trials="")
+    if diagnostics:
+        d = diagnostics[0]
+        assert all(item == d for item in diagnostics) and prod(d["factors"]) == sigma
+        row.update(generators=d["generators"], trials=d["trials"],
+                   orbit_factors=" * ".join(map(str, d["factors"])))
+    return row
+
+
+def plot_label(letter, sigma):
+    if sigma < 10000 and letter != "S":
+        return str(sigma)
+    multiplier = 12 if letter in "OP" else 2 if letter in "TV" else 1
+    exponent = 0
+    while multiplier * 3**exponent < sigma:
+        exponent += 1
+    assert multiplier * 3**exponent == sigma
+    prefix = "" if multiplier == 1 else rf"{multiplier}\cdot"
+    return rf"${prefix}3^{{{exponent}}}$"
+
+
+def report(path, folder):
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    names = {r["example"] for r in records}
+    if path == ROOT / "data/molecular.jsonl":
+        assert names == set(MODELS.values()) and all(r["limit_s"] == 600 for r in records)
+    schedule = []
+    for panel in PANELS:
+        pairs = [(k, m) for k in panel if k in names for m in METHODS]
+        schedule.extend((run, k, m) for run, seq in enumerate((pairs, pairs[::-1]), 1) for k, m in seq)
+    assert [(r["run"], r["example"], r["method"]) for r in records] == schedule
+    groups = {}
+    for r in records:
+        groups.setdefault((r["example"], r["method"]), []).append(r)
+
+    points, rows = [], []
+    print("ID Example       VF2++ ms   SA ms   SAP ms    SA/SAP    pass1    pass2")
+    for letter, key in MODELS.items():
+        if key not in names:
+            continue
+        post, stereo, prune = [summarize(letter, groups[key, m]) for m in METHODS]
+        for field in ("smiles", "carbons", "hydrogens", "connectivity", "sigma", "limit_s"):
+            assert post[field] == stereo[field] == prune[field], (letter, field)
+        rows.extend((post, stereo, prune))
+        times = [r["median_ms"] for r in (post, stereo, prune)]
+        points.append((prune["sigma"], letter, times))
+        ratios = []
+        for passes in ((1, 2), (1,), (2,)):
+            fields = [f"run{i}_call{j}_ns" for i in passes for j in (1, 2, 3)]
+            s, p = ([row[k] for k in fields] for row in (stereo, prune))
+            ratios.append(median(s) / median(p) if all(s + p) else "")
+        print(letter, f"{key:11}", *(f"{v:9.3f}" if v else "        -" for v in times + ratios))
+
+    if path == ROOT / "data/molecular.jsonl":
+        counts = [sum(bool(r["median_ms"]) for r in rows if r["method"] == m) for m in METHODS]
+        assert counts == [10, 14, 22]
+        assert all(r["generators"] for r in rows if r["method"] == "prune")
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "benchmark.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=[*rows[0], *ARTICLE])
+        writer.writeheader()
+        writer.writerows(r | ARTICLE for r in rows)
+
+    levels = sorted({sigma for sigma, _, _ in points})
+    with (folder / "benchmark.dat").open("w", encoding="ascii") as file:
+        print("position id sigma label post stereo prune", file=file)
+        for sigma, letter, times in sorted(points):
+            # Two pairs of molecules share the ticks at 81 and 243.
+            position = levels.index(sigma)
+            if letter in "CQDE":
+                position += -0.255 if letter in "CD" else 0.255
+            print(position, letter, sigma, plot_label(letter, sigma),
+                  *(v or "nan" for v in times), file=file)
+    print(sum(bool(r["median_ms"]) for r in rows), "complete medians in", folder)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run Python without -O to enable verification.")
+    report(ROOT / "data/molecular.jsonl", ROOT / "results")
+    with rotors.DATA.open(newline="", encoding="utf-8") as file:
+        rotors.summary(list(csv.DictReader(file)))
