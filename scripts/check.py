@@ -1,4 +1,4 @@
-"""Reproduce the untimed checks on the two molecular panels."""
+"""Reproduce the untimed checks on the molecular models."""
 
 from itertools import combinations
 from math import prod
@@ -90,6 +90,25 @@ def check_configuration(graph, info, generators):
           "atoms moved by reversal", reversals*len(graph))
 
 
+def check_fullerene(graph, labels):
+    """Independently separate proper and improper isometries of the ideal cage."""
+    import numpy as np
+    from cages import buckyball
+
+    xyz, _ = buckyball()
+    proper, improper = set(), set()
+    for p in iso.vf2pp_all_isomorphisms(graph, graph, atom_labels=(labels, labels), stereo=False):
+        image = tuple(p[i] for i in range(60))
+        rotation = np.linalg.lstsq(xyz, xyz[list(image)], rcond=None)[0]
+        assert np.allclose(xyz @ rotation, xyz[list(image)])
+        assert np.allclose(rotation.T @ rotation, np.eye(3))
+        (proper if np.linalg.det(rotation) > 0 else improper).add(image)
+    matches = iso.vf2pp_all_isomorphisms(graph, graph, atom_labels=(labels, labels), stereo=True)
+    assert len(proper) == len(improper) == 60
+    assert {tuple(p[i] for i in range(60)) for p in matches} == proper
+    print("C60: stereochemistry selects exactly the 60 proper rotations.")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run Python without -O to enable verification.")
@@ -103,6 +122,8 @@ def main():
         assert set(stats["order"]) == set(graph.atoms)
         assert stats["generators"] <= info["sigma"].bit_length() - 1
         print(key, stats["trials"], "trials,", stats["generators"], "generators,", stats["factors"])
+        if key == "c60":
+            check_fullerene(graph, labels)
         if key in PAIRS:
             if key.startswith("epi"):
                 reference = (list(labels), stats["order"])

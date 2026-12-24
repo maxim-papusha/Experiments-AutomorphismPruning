@@ -1,8 +1,8 @@
-"""Build the Table 4 alkanes with the atom numbering used for the timings."""
+"""Build the Table 4 molecules with the atom numbering used for the timings."""
 
 METHODS = ("post", "stereo", "prune")
 # The exhaustive external calculation retains every molecular mapping.
-EXTERNAL_PAIRED = "ABCDEFGJMNQRST"
+EXTERNAL_PAIRED = "ABCDEFGJMNQRSTW"
 
 # SMILES and backbone multiplicities before and after the stereo test.
 CHAINS = {
@@ -16,8 +16,8 @@ OLIGOMERS = {f"{kind}{r}": (kind, r) for kind in ("PP", "PIB") for r in (4, 12, 
 ROUNDS = {f"round{k}": k for k in range(4)}
 PAIRS = {f"{'epi' if flip else 'allS'}{2*k}": (k, flip)
          for k in (1, 3, 20) for flip in (True, False)}
-PANELS = ((*CHAINS, *OLIGOMERS, *ROUNDS), tuple(PAIRS))
-MODELS = dict(zip("ABCDEFGHIJKLMNOPQRSTUV", PANELS[0] + PANELS[1], strict=True))
+PANELS = ((*CHAINS, *OLIGOMERS, *ROUNDS), tuple(PAIRS), ("c60",))
+MODELS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVW", sum(PANELS, ()), strict=True))
 
 
 def substitute(k):
@@ -60,6 +60,15 @@ def inputs(key):
     from stereomolgraph import StereoMolGraph
     from stereomolgraph.algorithms.circular import label_hash
     from stereomolgraph.stereodescriptors import Tetrahedral
+
+    if key == "c60":
+        from cages import fullerene
+
+        graph = fullerene()
+        labels = label_hash(graph)
+        assert len(graph) == len(graph.stereo) == 60 and set(labels) == {6}
+        info = dict(example=key, carbons=60, hydrogens=0, smiles="", connectivity=120, sigma=60)
+        return graph, labels, info
 
     if key in ROUNDS:
         rd = substitute(ROUNDS[key])

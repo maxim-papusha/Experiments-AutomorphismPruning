@@ -1,4 +1,4 @@
-"""Time VF2++, SA-VF2++ and SAP-VF2++ for the two panels in Table 4."""
+"""Time VF2++, SA-VF2++ and SAP-VF2++ for the models in Table 4."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def postfilter(graph, colors):
     ):
         visited += 1
         for atom, d in sites.items():
-            if Tetrahedral(tuple(p[i] for i in d.atoms), d.parity) != sites[p[atom]]:
+            if Tetrahedral(tuple(p[i] if i is not None else None for i in d.atoms), d.parity) != sites[p[atom]]:
                 break
         else:
             count += 1
@@ -123,7 +123,7 @@ def main():
     parser.add_argument("--seconds", type=float, default=600, help="limit per call")
     args = parser.parse_args()
     if not args.models or not set(args.models) <= MODELS.keys():
-        parser.error("select one or more letters from A to V")
+        parser.error("select one or more letters from A to W")
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error("--seconds must be positive and finite")
 

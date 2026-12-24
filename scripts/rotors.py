@@ -17,10 +17,10 @@ from time import perf_counter_ns
 INPUTS = Path(__file__).with_name("rotor_inputs.csv")
 # The two factors are the predicted endpoint stabilizer order and bond count.
 CONTROLS = {
-    "A": (9, 3), "W": (3**26, 3), "X": (3**80, 3),
+    "A": (9, 3), "X1": (3**26, 3), "X2": (3**80, 3),
     "Y1": (3**14, 3), "Y2": (3**12, 1), "Y3": (3**41, 3),
     "Y4": (3**53, 3), "Y5": (3**8, 1), "Y6": (3**17, 1),
-    "Z1": (4, 2), "Z2": (2*3**4, 6), "Z3": (1, 1), "Z4": (1, 1), "Z5": (1, 1),
+    "Z1": (4, 2), "Z2": (2*3**4, 6),
 }
 PRUNED_ONLY = {key for key, (order, _) in CONTROLS.items() if order > 3**8}
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
@@ -42,10 +42,12 @@ def check_timings(row, *, pruned_only):
 def summary(rows):
     controls = [r for r in rows if r["group"] == "control"]
     # Accept earlier control series when reading archived reports.
-    assert [r["model"] for r in controls] in (list(CONTROLS), list("AWX"), list("AANNOOPP"))
+    ids = [r["model"] for r in controls]
+    earlier = list("AWX") + list(CONTROLS)[3:] + ["Z3", "Z4", "Z5"]
+    assert ids in (list(CONTROLS), earlier, list("AWX"), list("AANNOOPP"))
     assert len(rows) == 35 + len(controls)
     for row in rows:
-        check_timings(row, pruned_only=row["model"] in PRUNED_ONLY | {"O", "P"})
+        check_timings(row, pruned_only=row["model"] in PRUNED_ONLY | {"O", "P", "W", "X"})
 
     for kind, count in (("bond", 15), ("external", 19)):
         cases = [r for r in rows if r["group"] == "SI" and r["api"] == kind + "_symmetry_number"]
@@ -58,7 +60,7 @@ def summary(rows):
         print(f"  sums {e:.4f} / {p:.4f} ms = {e/p:.4f}, median ratio {median(ratios):.4f}")
     print("Controls: model, calculation, stabilizer order, answer, exhaustive ms, pruned ms")
     for r in controls:
-        if len(controls) == len(CONTROLS):
+        if ids == list(CONTROLS):
             assert (int(r["stabilizer"]), int(r["answer"])) == CONTROLS[r["model"]]
         print(r["model"], r["api"], r.get("stabilizer", "—"), r["answer"],
               r.get("exhaustive_ms") or "—", r["pruned_ms"])
@@ -71,12 +73,6 @@ def molecule(row):
     from stereomolgraph.stereodescriptors import AtropBond
 
     name, smiles = row["name"], row["smiles"]
-    if not smiles:
-        from cages import fullerene_pair
-
-        graph, bond = fullerene_pair(name)
-        assert row["bond"] == "-".join(map(str, bond))
-        return graph
     if name == "p-cresol":
         mol = Chem.MolFromSmiles(smiles, sanitize=False)
         mol.UpdatePropertyCache(strict=True)

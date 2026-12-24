@@ -31,6 +31,8 @@ def calculate(timed, models):
             if paired:
                 assert symmetry.external_symmetry_number(graph) == estimate
         assert estimate > 0 and info["sigma"] % estimate == 0
+        if key == "c60":
+            assert estimate == 60
         row.update(sigma_ext=estimate, exhaustive=estimate if paired else "")
         yield row
 
@@ -43,7 +45,7 @@ if __name__ == "__main__":
     parser.add_argument("--models", default="".join(MODELS), help="Table 4 letters, e.g. ABQR")
     args = parser.parse_args()
     if not args.models or not set(args.models) <= MODELS.keys():
-        parser.error("select one or more letters from A to V")
+        parser.error("select one or more letters from A to W")
 
     folder = Path("results") / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder.mkdir(parents=True)
