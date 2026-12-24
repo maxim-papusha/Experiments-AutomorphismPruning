@@ -34,7 +34,7 @@ The molecular benchmark can take several hours. The protocol uses a 600 s limit 
 
 [Buckminsterfullerene](scripts/cages.py) is model W in Table 4. We preserve the cyclic order of the three neighbors at each carbon viewed from outside the ideal cage. The untimed check fits each permutation to the coordinates and verifies that the accepted mappings coincide with the proper rotations. Use `--models W` with `benchmark`, `external` and `external --time` to run the cage alone.
 
-Table 5 covers ethane (A), full substitution by tert-butyl or C(t-Bu)₃ (X1 and X2), six combinations of these groups with each other or H (Y1–Y6), biphenyl and tert-butylbenzene (Z1–Z2). The script checks the order of the subgroup fixing both endpoints outside the timer. Only the pruned search runs when the predicted order exceeds 3⁸.
+Table 5 covers ethane (A), full substitution by tert-butyl or C(t-Bu)₃ (X1 and X2), six combinations of these groups with each other or H (Y1–Y6), biphenyl and tert-butylbenzene (Z1–Z2), and two pairs of chiral molecules (Ch1–Ch4). Each pair has three sec-butyl groups on the same carbon. The measured bond joins this carbon to ethyl (Ch1–Ch2) or phenyl (Ch3–Ch4). The script checks the S,S,S and S,S,R configurations with RDKit and verifies the order of the subgroup fixing both endpoints outside the timer. Only the pruned search runs when the predicted order exceeds 3⁸.
 
 The bond and external timers include label and descriptor preparation and exclude molecule construction. After one warm-up per method, five calls are timed with alternating order in paired tests. The scripts check agreement and report ratios of the exhaustive and pruned medians.
 

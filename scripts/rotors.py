@@ -21,6 +21,9 @@ CONTROLS = {
     "Y1": (3**14, 3), "Y2": (3**12, 1), "Y3": (3**41, 3),
     "Y4": (3**53, 3), "Y5": (3**8, 1), "Y6": (3**17, 1),
     "Z1": (4, 2), "Z2": (2*3**4, 6),
+    # Seven (ethyl) or six (phenyl) methyl rotors. Only SSS allows an arm cycle.
+    "Ch1": (3**8, 3), "Ch2": (3**7, 1),
+    "Ch3": (2*3**7, 6), "Ch4": (2*3**6, 2),
 }
 PRUNED_ONLY = {key for key, (order, _) in CONTROLS.items() if order > 3**8}
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
@@ -43,8 +46,9 @@ def summary(rows):
     controls = [r for r in rows if r["group"] == "control"]
     # Accept earlier control series when reading archived reports.
     ids = [r["model"] for r in controls]
-    earlier = list("AWX") + list(CONTROLS)[3:] + ["Z3", "Z4", "Z5"]
-    assert ids in (list(CONTROLS), earlier, list("AWX"), list("AANNOOPP"))
+    base = [key for key in CONTROLS if not key.startswith("Ch")]
+    earlier = list("AWX") + base[3:] + ["Z3", "Z4", "Z5"]
+    assert ids in (list(CONTROLS), base, earlier, list("AWX"), list("AANNOOPP"))
     assert len(rows) == 35 + len(controls)
     for row in rows:
         check_timings(row, pruned_only=row["model"] in PRUNED_ONLY | {"O", "P", "W", "X"})
@@ -60,7 +64,7 @@ def summary(rows):
         print(f"  sums {e:.4f} / {p:.4f} ms = {e/p:.4f}, median ratio {median(ratios):.4f}")
     print("Controls: model, calculation, stabilizer order, answer, exhaustive ms, pruned ms")
     for r in controls:
-        if ids == list(CONTROLS):
+        if ids in (list(CONTROLS), base):
             assert (int(r["stabilizer"]), int(r["answer"])) == CONTROLS[r["model"]]
         print(r["model"], r["api"], r.get("stabilizer", "—"), r["answer"],
               r.get("exhaustive_ms") or "—", r["pruned_ms"])
@@ -80,6 +84,12 @@ def molecule(row):
         Chem.SanitizeMol(mol)
     else:
         mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    if row.get("model", "").startswith("Ch"):
+        from rdkit.Chem import rdCIPLabeler
+
+        rdCIPLabeler.AssignCIPLabels(mol)
+        arms = [a for a in mol.GetAtomWithIdx(1).GetNeighbors() if a.GetIdx() != 0]
+        assert "".join(a.GetProp("_CIPCode") for a in arms) == name.split("-")[1]
     if name.startswith("bond-"):
         rdDepictor.Compute2DCoords(mol)
         fixed = name == "bond-13"
