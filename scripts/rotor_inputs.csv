@@ -45,7 +45,6 @@ control,Y5,bis-tBu,C(C(C(C)(C)C))(C(C)(C)C),bond_symmetry_number,0-1
 control,Y6,tBu-and-CtBu3,C(C(C(C(C)(C)C)(C(C)(C)C)C(C)(C)C))(C(C)(C)C),bond_symmetry_number,0-1
 control,Z1,biphenyl,c1(-c2ccccc2)ccccc1,bond_symmetry_number,0-1
 control,Z2,tert-butylbenzene,C(c1ccccc1)(C)(C)C,bond_symmetry_number,0-1
-control,Ch1,ethyl-SSS,C(C([C@@H](C)CC)([C@@H](C)CC)[C@@H](C)CC)C,bond_symmetry_number,0-1
-control,Ch2,ethyl-SSR,C(C([C@@H](C)CC)([C@@H](C)CC)[C@H](C)CC)C,bond_symmetry_number,0-1
-control,Ch3,phenyl-SSS,c1(C([C@@H](C)CC)([C@@H](C)CC)[C@@H](C)CC)ccccc1,bond_symmetry_number,0-1
-control,Ch4,phenyl-SSR,c1(C([C@@H](C)CC)([C@@H](C)CC)[C@H](C)CC)ccccc1,bond_symmetry_number,0-1
+control,Z3,methyl-S,C[C@H](c1ccccc1)C(C)(C)C,bond_symmetry_number,0-1
+control,Z4,benzyl-S,C([C@H](c1ccccc1)C(C)(C)C)c1ccccc1,bond_symmetry_number,0-1
+control,Z5,diaryl-SS,[C@@H]([C@H](c1ccccc1)C(C)(C)C)(c1ccccc1)C(C)(C)C,bond_symmetry_number,0-1

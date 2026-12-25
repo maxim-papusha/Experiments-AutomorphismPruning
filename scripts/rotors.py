@@ -21,9 +21,8 @@ CONTROLS = {
     "Y1": (3**14, 3), "Y2": (3**12, 1), "Y3": (3**41, 3),
     "Y4": (3**53, 3), "Y5": (3**8, 1), "Y6": (3**17, 1),
     "Z1": (4, 2), "Z2": (2*3**4, 6),
-    # Seven (ethyl) or six (phenyl) methyl rotors. Only SSS allows an arm cycle.
-    "Ch1": (3**8, 3), "Ch2": (3**7, 1),
-    "Ch3": (2*3**7, 6), "Ch4": (2*3**6, 2),
+    # Each phenyl contributes 2, each tert-butyl 3**4, and the methyl in Z3 adds 3.
+    "Z3": (2*3**5, 3), "Z4": (4*3**4, 1), "Z5": (4*3**8, 1),
 }
 PRUNED_ONLY = {key for key, (order, _) in CONTROLS.items() if order > 3**8}
 MODES = {"exhaustive": {}, "pruned": {"prune_automorphisms": True}}
@@ -46,12 +45,16 @@ def summary(rows):
     controls = [r for r in rows if r["group"] == "control"]
     # Accept earlier control series when reading archived reports.
     ids = [r["model"] for r in controls]
-    base = [key for key in CONTROLS if not key.startswith("Ch")]
-    earlier = list("AWX") + base[3:] + ["Z3", "Z4", "Z5"]
-    assert ids in (list(CONTROLS), base, earlier, list("AWX"), list("AANNOOPP"))
+    base = list(CONTROLS)[:-3]
+    cages = list("AWX") + list(CONTROLS)[3:]
+    archived = base + [f"Ch{i}" for i in range(1, 5)]
+    assert ids in (list(CONTROLS), base, cages, archived, list("AWX"), list("AANNOOPP"))
     assert len(rows) == 35 + len(controls)
+    omitted = PRUNED_ONLY | {"O", "P", "W", "X"}
+    if ids == cages:  # The archived Z5 was a different molecule.
+        omitted = omitted - {"Z5"}
     for row in rows:
-        check_timings(row, pruned_only=row["model"] in PRUNED_ONLY | {"O", "P", "W", "X"})
+        check_timings(row, pruned_only=row["model"] in omitted)
 
     for kind, count in (("bond", 15), ("external", 19)):
         cases = [r for r in rows if r["group"] == "SI" and r["api"] == kind + "_symmetry_number"]
@@ -84,12 +87,12 @@ def molecule(row):
         Chem.SanitizeMol(mol)
     else:
         mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
-    if row.get("model", "").startswith("Ch"):
+    if row.get("model") in ("Z3", "Z4", "Z5"):
         from rdkit.Chem import rdCIPLabeler
 
         rdCIPLabeler.AssignCIPLabels(mol)
-        arms = [a for a in mol.GetAtomWithIdx(1).GetNeighbors() if a.GetIdx() != 0]
-        assert "".join(a.GetProp("_CIPCode") for a in arms) == name.split("-")[1]
+        centers = {a.GetIdx(): a.GetProp("_CIPCode") for a in mol.GetAtoms() if a.HasProp("_CIPCode")}
+        assert centers == ({0: "S", 1: "S"} if row["model"] == "Z5" else {1: "S"})
     if name.startswith("bond-"):
         rdDepictor.Compute2DCoords(mol)
         fixed = name == "bond-13"
